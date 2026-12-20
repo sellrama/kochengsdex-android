@@ -1,0 +1,52 @@
+name: Kochengsdex Android Session
+on:
+  workflow_dispatch:
+    inputs:
+      callback_url: { description: "Panel callback URL", required: true }
+      session_token: { description: "Per-session token", required: true }
+      minutes: { description: "Session length (max 340)", default: "300" }
+      api_level: { description: "Android API level", default: "34" }
+      target: { description: "google_apis atau playstore", default: "playstore" }
+      profile: { description: "Device profile", default: "pixel_6" }
+      ram: { description: "RAM MB", default: "4096" }
+      cores: { description: "CPU cores", default: "2" }
+permissions:
+  contents: read
+concurrency:
+  group: kochengsdex-android
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v5
+      - name: Mask session token
+        run: echo "::add-mask::${{ inputs.session_token }}"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install viewer stack
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y xvfb x11vnc novnc websockify scrcpy
+          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared && sudo mv cloudflared /usr/local/bin/
+      - name: Run Android emulator session
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CALLBACK_URL: ${{ inputs.callback_url }}
+          SESSION_TOKEN: ${{ inputs.session_token }}
+          SESSION_MINUTES: ${{ inputs.minutes }}
+        with:
+          api-level: ${{ inputs.api_level }}
+          arch: x86_64
+          target: ${{ inputs.target }}
+          profile: ${{ inputs.profile }}
+          cores: ${{ inputs.cores }}
+          disk-size: 8192M
+          ram-size: ${{ inputs.ram }}M
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -gpu swiftshader_indirect -no-boot-anim
+          script: bash scripts/session.sh
